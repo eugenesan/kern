@@ -11,11 +11,13 @@
 #include "../../ui/theme_widgets.h"
 #include "../../utils/session_cleanup.h"
 #include "../seedkeeper/seedkeeper_hub.h"
+#include "../session_lock.h"
 #include "../settings/firmware_update.h"
 #include "../settings/self_test_page.h"
 #include "security_settings.h"
 #include <bsp/display.h>
 #include <lvgl.h>
+#include <stdio.h>
 
 // -- Top-level settings menu --
 static ui_menu_t *settings_menu = NULL;
@@ -86,16 +88,72 @@ static void destroy_brightness_page(void) {
 // ── Screensaver detail page ──
 
 // Screensaver options: index → seconds (0=off)
-static const uint16_t screensaver_values[] = {0, 60, 120, 300, 900, 1800};
-static const char *screensaver_options =
-    "Off\n1 min\n2 min\n5 min\n15 min\n30 min";
+static const uint16_t screensaver_values[] = {0, 60, 120, 180, 240, 300};
+static const char *screensaver_labels[] = {"Off",   "1 min", "2 min",
+                                           "3 min", "4 min", "5 min"};
+/* Options actually offered (filtered list + index map), rebuilt per
+ * page open: with both timers enabled the screensaver must stay at
+ * least 1 min below the session timeout, so violating values are
+ * not listed at all (select-then-snap-back was confusing).  The
+ * current persisted value is always included, even if a legacy
+ * combination violates the rule, so the page shows what is stored. */
+static uint16_t screensaver_dyn_values[6];
+static int screensaver_dyn_count = 0;
+
+static uint16_t build_screensaver_options(uint16_t sess, uint16_t cur,
+                                          char *buf, size_t buf_size) {
+  screensaver_dyn_count = 0;
+  size_t off = 0;
+  uint16_t sel = 0;
+  bool found = false;
+  if (buf_size)
+    buf[0] = '\0';
+  for (size_t i = 0;
+       i < sizeof(screensaver_values) / sizeof(screensaver_values[0]); i++) {
+    uint16_t v = screensaver_values[i];
+    bool valid = (v == 0 || sess == 0 || v + 60 <= sess);
+    if (!valid && v != cur)
+      continue;
+    if (v == cur) {
+      sel = (uint16_t)screensaver_dyn_count;
+      found = true;
+    }
+    screensaver_dyn_values[screensaver_dyn_count++] = v;
+    if (off > 0 && off + 1 < buf_size)
+      buf[off++] = '\n';
+    if (off < buf_size) {
+      int w = snprintf(buf + off, buf_size - off, "%s", screensaver_labels[i]);
+      if (w > 0)
+        off += (size_t)w;
+    }
+  }
+  if (!found) /* cur outside the table (legacy): fall back to 2 min */
+    sel =
+        ui_index_of_u16(screensaver_dyn_values, screensaver_dyn_count, 120, 0);
+  return sel;
+}
 
 static void screensaver_dropdown_cb(lv_event_t *e) {
-  uint16_t sel = lv_dropdown_get_selected(lv_event_get_target(e));
-  if (sel < sizeof(screensaver_values) / sizeof(screensaver_values[0])) {
-    settings_set_screensaver_timeout(screensaver_values[sel]);
-    session_set_screensaver_timeout(screensaver_values[sel]);
+  lv_obj_t *dropdown = lv_event_get_target(e);
+  uint16_t sel = lv_dropdown_get_selected(dropdown);
+  if (sel >= screensaver_dyn_count)
+    return;
+  uint16_t val = screensaver_dyn_values[sel];
+  uint16_t sess = settings_get_session_timeout();
+  /* Safety net (the offered list is already filtered): with both
+   * timers enabled the screensaver must stay at least 1 min below
+   * the session timeout.  Reject and revert; Off always allowed. */
+  if (val != 0 && sess != 0 && val + 60 > sess) {
+    uint16_t cur =
+        ui_index_of_u16(screensaver_dyn_values, screensaver_dyn_count,
+                        settings_get_screensaver_timeout(), 0);
+    lv_dropdown_set_selected(dropdown, cur);
+    return;
   }
+  settings_set_screensaver_timeout(val);
+  /* Reload (not a direct session_set_screensaver_timeout) so the
+   * effective timers re-apply the session > screensaver clamp. */
+  session_lock_reload_settings();
 }
 
 static void screensaver_back_cb(lv_event_t *e) {
@@ -106,12 +164,12 @@ static void screensaver_back_cb(lv_event_t *e) {
 
 static void show_screensaver_page(void) {
   ui_menu_hide(settings_menu);
-  uint16_t sel = ui_index_of_u16(
-      screensaver_values,
-      sizeof(screensaver_values) / sizeof(screensaver_values[0]),
-      settings_get_screensaver_timeout(), 2 /* 2 min */);
+  static char dyn_options[96];
+  uint16_t sel = build_screensaver_options(settings_get_session_timeout(),
+                                           settings_get_screensaver_timeout(),
+                                           dyn_options, sizeof(dyn_options));
   screensaver_screen =
-      ui_dropdown_page_create("Screensaver", NULL, screensaver_options, sel,
+      ui_dropdown_page_create("Screensaver", NULL, dyn_options, sel,
                               screensaver_dropdown_cb, screensaver_back_cb);
 }
 

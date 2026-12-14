@@ -12,9 +12,26 @@ static bool screensaver_fired = false;
 
 bool session_screensaver_active(void) { return screensaver_fired; }
 
+/* Port-supplied activity (physical buttons read directly by the
+ * port's main loop, bypassing LVGL indev): the timer below takes
+ * the more recent of LVGL indev activity and port activity, so a
+ * power-button wake doesn't immediately re-expire. */
+static uint32_t port_activity_tick = 0;
+static bool port_activity_valid = false;
+
+void session_activity(void) {
+  port_activity_tick = lv_tick_get();
+  port_activity_valid = true;
+}
+
 static void session_timer_cb(lv_timer_t *timer) {
   (void)timer;
   uint32_t inactive = lv_display_get_inactive_time(NULL);
+  if (port_activity_valid) {
+    uint32_t pe = lv_tick_elaps(port_activity_tick);
+    if (pe < inactive)
+      inactive = pe;
+  }
 
   if (session_ms && expired_cb && inactive >= session_ms) {
     if (!expired_fired) {

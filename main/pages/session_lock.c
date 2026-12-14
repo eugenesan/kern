@@ -206,8 +206,21 @@ void session_screensaver_toggle(void) {
 }
 
 void session_lock_reload_settings(void) {
-  session_set_screensaver_timeout(settings_get_screensaver_timeout());
-  session_set_timeout(settings_get_session_timeout());
+  uint16_t saver = settings_get_screensaver_timeout();
+  uint16_t sess = settings_get_session_timeout();
+  session_set_screensaver_timeout(saver);
+  /* Session expiry must follow the screensaver by at least a
+   * minute: locking at/before it would tear down the blanked
+   * screensaver state mid-cycle (and the screensaver would never
+   * properly engage).  Clamp the effective session timeout to at
+   * least screensaver + 1 min when both are enabled; the persisted
+   * setting is left untouched.  The dropdowns reject combinations
+   * violating this in either direction (see login_settings.c /
+   * security_settings.c); this clamp covers legacy persisted
+   * combinations. */
+  if (sess != 0 && saver != 0 && sess < saver + 60)
+    sess = saver + 60;
+  session_set_timeout(sess);
 }
 
 void session_lock_init(void) {

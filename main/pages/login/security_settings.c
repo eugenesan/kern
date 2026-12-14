@@ -16,6 +16,7 @@
 #include "device_verify_page.h"
 #include "secure_boot_page.h"
 #include <lvgl.h>
+#include <stdio.h>
 
 // -- Top-level security menu --
 static ui_menu_t *security_menu = NULL;
@@ -73,15 +74,72 @@ static void pin_settings_cb(void) {
 // ── Session timeout detail page ──
 
 // Timeout options: index → seconds (0=off)
-static const uint16_t timeout_values[] = {0, 60, 300, 900, 1800};
-static const char *timeout_options = "Off\n1 min\n5 min\n15 min\n30 min";
+static const uint16_t timeout_values[] = {0,   120, 180, 240, 300,
+                                          360, 420, 480, 540, 600};
+static const char *timeout_labels[] = {"Off",   "2 min", "3 min", "4 min",
+                                       "5 min", "6 min", "7 min", "8 min",
+                                       "9 min", "10 min"};
+/* Options actually offered (filtered list + index map), rebuilt per
+ * page open: with both timers enabled the session timeout must stay
+ * at least 1 min above the screensaver, so violating values are not
+ * listed at all (select-then-snap-back was confusing).  The current
+ * persisted value is always included, even if a legacy combination
+ * violates the rule, so the page shows what is stored. */
+static uint16_t timeout_dyn_values[10];
+static int timeout_dyn_count = 0;
+
+static uint16_t build_timeout_options(uint16_t saver, uint16_t cur, char *buf,
+                                      size_t buf_size) {
+  timeout_dyn_count = 0;
+  size_t off = 0;
+  uint16_t sel = 0;
+  bool found = false;
+  if (buf_size)
+    buf[0] = '\0';
+  for (size_t i = 0; i < sizeof(timeout_values) / sizeof(timeout_values[0]);
+       i++) {
+    uint16_t v = timeout_values[i];
+    bool valid = (v == 0 || saver == 0 || v >= saver + 60);
+    if (!valid && v != cur)
+      continue;
+    if (v == cur) {
+      sel = (uint16_t)timeout_dyn_count;
+      found = true;
+    }
+    timeout_dyn_values[timeout_dyn_count++] = v;
+    if (off > 0 && off + 1 < buf_size)
+      buf[off++] = '\n';
+    if (off < buf_size) {
+      int w = snprintf(buf + off, buf_size - off, "%s", timeout_labels[i]);
+      if (w > 0)
+        off += (size_t)w;
+    }
+  }
+  if (!found) /* cur outside the table (legacy): fall back to 5 min */
+    sel = ui_index_of_u16(timeout_dyn_values, timeout_dyn_count, 300, 0);
+  return sel;
+}
 
 static void timeout_dropdown_cb(lv_event_t *e) {
-  uint16_t sel = lv_dropdown_get_selected(lv_event_get_target(e));
-  if (sel < sizeof(timeout_values) / sizeof(timeout_values[0])) {
-    settings_set_session_timeout(timeout_values[sel]);
-    session_set_timeout(timeout_values[sel]);
+  lv_obj_t *dropdown = lv_event_get_target(e);
+  uint16_t sel = lv_dropdown_get_selected(dropdown);
+  if (sel >= timeout_dyn_count)
+    return;
+  uint16_t val = timeout_dyn_values[sel];
+  uint16_t saver = settings_get_screensaver_timeout();
+  /* Safety net (the offered list is already filtered): with both
+   * timers enabled the session timeout must stay at least 1 min
+   * above the screensaver.  Reject and revert; Off always allowed. */
+  if (val != 0 && saver != 0 && val < saver + 60) {
+    uint16_t cur = ui_index_of_u16(timeout_dyn_values, timeout_dyn_count,
+                                   settings_get_session_timeout(), 0);
+    lv_dropdown_set_selected(dropdown, cur);
+    return;
   }
+  settings_set_session_timeout(val);
+  /* Reload (not a direct session_set_timeout) so the effective
+   * timers re-apply the session > screensaver clamp. */
+  session_lock_reload_settings();
 }
 
 static void timeout_back_cb(lv_event_t *e) {
@@ -92,11 +150,12 @@ static void timeout_back_cb(lv_event_t *e) {
 
 static void show_timeout_page(void) {
   ui_menu_hide(security_menu);
-  uint16_t sel = ui_index_of_u16(
-      timeout_values, sizeof(timeout_values) / sizeof(timeout_values[0]),
-      settings_get_session_timeout(), 2 /* 5 min */);
+  static char dyn_options[128];
+  uint16_t sel = build_timeout_options(settings_get_screensaver_timeout(),
+                                       settings_get_session_timeout(),
+                                       dyn_options, sizeof(dyn_options));
   timeout_screen =
-      ui_dropdown_page_create("Session Timeout", NULL, timeout_options, sel,
+      ui_dropdown_page_create("Session Timeout", NULL, dyn_options, sel,
                               timeout_dropdown_cb, timeout_back_cb);
 }
 

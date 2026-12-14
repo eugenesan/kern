@@ -24,4 +24,9 @@ void session_set_timeout(uint16_t sec);
  * loop drop to its dark-screen polling tier. */
 bool session_screensaver_active(void);
 
+/* Record port-side activity (e.g. a physical power button read
+ * directly by the port's main loop, bypassing LVGL indev) so the
+ * screensaver/session timers treat it as user activity. */
+void session_activity(void);
+
 #endif // SESSION_H
