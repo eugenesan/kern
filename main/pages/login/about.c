@@ -6,6 +6,7 @@
 #include "../../ui/qr_widget.h"
 #include "../../ui/theme_widgets.h"
 #include "../../utils/session_cleanup.h"
+#include "device_verify_page.h"
 #include <esp_app_desc.h>
 #include <lvgl.h>
 #include <stdio.h>
@@ -28,6 +29,18 @@ static void create_return_touch_layer(lv_obj_t *parent) {
   lv_obj_clear_flag(touch, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(touch, about_screen_event_cb, LV_EVENT_CLICKED, NULL);
   lv_obj_move_foreground(touch);
+}
+
+static void analyze_return(void) {
+  device_verify_page_destroy();
+  ui_show(about_screen);
+}
+
+static void analyze_button_cb(lv_event_t *e) {
+  (void)e;
+  ui_hide(about_screen);
+  device_verify_page_create(lv_screen_active(), analyze_return);
+  device_verify_page_show();
 }
 
 void about_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
@@ -124,6 +137,20 @@ void about_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   lv_obj_set_style_border_width(qr, qr_border, 0);
 
   create_return_touch_layer(about_screen);
+
+  // Analyze Device (device verification) lives here rather than in
+  // Security settings: it is a diagnostic/verification surface, and
+  // its trusted run happens pre-PIN from this screen.  The button is
+  // moved foreground after the tap-to-return layer so taps on it
+  // don't also trigger the return.
+  /* Primary styling: same orange outline as main-menu buttons, so
+   * it reads as a button against the tap-to-return surface. */
+  lv_obj_t *analyze_btn =
+      theme_create_button(about_screen, "Analyze Device", true);
+  lv_obj_add_event_cb(analyze_btn, analyze_button_cb, LV_EVENT_CLICKED, NULL);
+  lv_obj_update_layout(about_screen);
+  lv_obj_align_to(analyze_btn, footer, LV_ALIGN_OUT_TOP_MID, 0, -pad);
+  lv_obj_move_foreground(analyze_btn);
 }
 
 void about_page_show(void) { ui_show(about_screen); }

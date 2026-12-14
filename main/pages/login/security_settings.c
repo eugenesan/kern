@@ -10,6 +10,7 @@
 #include "../../utils/session_cleanup.h"
 #include "../pin/pin_page.h"
 #include "../pin/pin_settings.h"
+#include "device_verify_page.h"
 #include "secure_boot_page.h"
 #include <lvgl.h>
 
@@ -111,6 +112,9 @@ static void secure_boot_cb(void) {
   secure_boot_page_show();
 }
 
+// ── Verify device state ──
+
+
 // ── Menu ──
 
 static void security_back_cb(void) {
@@ -150,6 +154,7 @@ void security_settings_page_destroy(void) {
   session_cleanup_unregister(security_settings_page_destroy);
   pin_settings_page_destroy();
   secure_boot_page_destroy();
+  device_verify_page_destroy();
   destroy_timeout_page();
   if (security_menu) {
     ui_menu_destroy(security_menu);

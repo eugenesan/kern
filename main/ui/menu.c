@@ -315,8 +315,9 @@ ui_menu_t *ui_menu_create(lv_obj_t *parent, const char *title,
   lv_obj_set_style_max_width(menu->title_label, LV_PCT(100), 0);
   lv_label_set_long_mode(menu->title_label, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_align(menu->title_label, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_font(menu->title_label, theme_font_small(), 0);
+  lv_obj_set_style_text_font(menu->title_label, theme_font_large(), 0);
   theme_apply_label(menu->title_label, true);
+  lv_obj_set_style_text_color(menu->title_label, accent_color(), 0);
 
   menu->list = lv_obj_create(menu->container);
   lv_obj_set_size(menu->list, LV_PCT(100), LV_PCT(100));
@@ -434,7 +435,8 @@ bool ui_menu_add_entry_with_action(ui_menu_t *menu, const char *name,
 }
 
 bool ui_menu_set_entry_secondary(ui_menu_t *menu, int index, bool secondary) {
-  if (!menu || index < 0 || index >= menu->config.entry_count)
+  if (!menu || index < 0 || index >= menu->config.entry_count ||
+      index >= UI_MENU_MAX_ENTRIES)
     return false;
 
   /* Primary entries keep the orange outline; secondary ones get a gray
@@ -444,7 +446,8 @@ bool ui_menu_set_entry_secondary(ui_menu_t *menu, int index, bool secondary) {
 }
 
 bool ui_menu_set_entry_enabled(ui_menu_t *menu, int index, bool enabled) {
-  if (!menu || index < 0 || index >= menu->config.entry_count)
+  if (!menu || index < 0 || index >= menu->config.entry_count ||
+      index >= UI_MENU_MAX_ENTRIES)
     return false;
 
   menu->config.entries[index].enabled = enabled;
