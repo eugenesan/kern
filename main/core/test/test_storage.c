@@ -10,7 +10,10 @@
 
 #include "../crypto_utils.h"
 #include "../kef.h"
+#include "../pin.h"
+#include "../settings.h"
 #include "../storage.h"
+#include <nvs_flash.h>
 #include <dirent.h>
 #include <errno.h>
 #include <esp_partition.h>
@@ -269,6 +272,14 @@ esp_err_t sd_card_write_file(const char *path, const uint8_t *data,
   fclose(f);
   return n == len ? ESP_OK : ESP_FAIL;
 }
+
+/* storage_wipe_flash() resets the pin/settings NVS handles after the
+ * erase; this suite does not link those modules. */
+esp_err_t nvs_flash_erase(void) { return ESP_OK; }
+esp_err_t settings_init(void) { return ESP_OK; }
+void settings_deinit(void) {}
+esp_err_t pin_init(void) { return ESP_OK; }
+void pin_deinit(void) {}
 
 esp_err_t sd_card_read_file(const char *path, uint8_t **data_out,
                             size_t *len_out) {

@@ -3,10 +3,13 @@
 #include "storage.h"
 #include "crypto_utils.h"
 #include "kef.h"
+#include "pin.h"
+#include "settings.h"
 
 #include <dirent.h>
 #include <esp_partition.h>
 #include <esp_spiffs.h>
+#include <nvs_flash.h>
 #include <mbedtls/base64.h>
 #include <sd_card.h>
 #include <stdio.h>
@@ -639,7 +642,26 @@ esp_err_t storage_wipe_flash(void) {
     return ret;
 
   /* Remount — format_if_mount_failed creates a fresh filesystem */
-  return storage_init();
+  ret = storage_init();
+  if (ret != ESP_OK)
+    return ret;
+
+  /* The erase removed the backing files, but the long-lived pin/settings
+   * NVS handles still cache their namespaces in RAM (simulator), and the
+   * next nvs_commit would rewrite them onto the fresh filesystem —
+   * resurrecting the PIN verifier and settings the wipe just erased
+   * (observed on device: pin.nvs rewritten by the unlock counter
+   * reset, old PIN still accepted after reboot).  Erase all NVS
+   * namespaces and reopen both handles fresh. */
+  ret = nvs_flash_erase();
+  if (ret != ESP_OK)
+    return ret;
+  settings_deinit();
+  pin_deinit();
+  ret = settings_init();
+  if (ret != ESP_OK)
+    return ret;
+  return pin_init();
 }
 
 void storage_free_file_list(char **files, int count) {
