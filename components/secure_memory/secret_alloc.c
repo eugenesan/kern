@@ -20,6 +20,10 @@ void *kern_secret_alloc(size_t size) {
 char *kern_secret_strndup(const char *text, size_t limit) {
   if (!text)
     return NULL;
+  /* Bound the scan: callers pass exact lengths or SIZE_MAX for
+   * strdup semantics; cap well above any legitimate secret text. */
+  if (limit > (size_t)4 * 1024 * 1024)
+    limit = (size_t)4 * 1024 * 1024;
   size_t len = strnlen(text, limit);
   if (len == SIZE_MAX)
     return NULL;

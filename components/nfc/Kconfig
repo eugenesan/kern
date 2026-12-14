@@ -1,0 +1,12 @@
+menu "Kern NFC"
+
+    config KERN_NFC_BACKEND_NONE
+        bool "No reader (SeedKeeper pages report NFC unavailable)"
+        default y
+        help
+            Build without an NFC frontend.  Card operations fail
+            cleanly with an unavailable error.  (The shipped
+            backends -- BCM2079x on Nexus 5, PC/SC in the simulator --
+            are selected by their platform builds, not here.)
+
+endmenu
