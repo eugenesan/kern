@@ -129,7 +129,8 @@ void theme_init(void) {
   font_medium = *medium.text;
   font_medium.fallback = medium.icon;
 
-  sz_chip_height = (int)lv_font_get_line_height(&font_small) + 2 * sz_key_gap;
+  /* Chips carry medium text (keyboard-size), so size them off medium. */
+  sz_chip_height = (int)lv_font_get_line_height(&font_medium) + 2 * sz_key_gap;
 
   /* Large = smallest enabled baked size above this board's medium
    * (== medium when none is enabled), so the enlargement ratio holds
