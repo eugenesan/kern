@@ -1,10 +1,14 @@
 CC ?= cc
 
-# Host test binaries and objects live outside the checkout, like every other
-# generated tree.  Override OUT for a different disk.
-OUT ?= /tmp/kern-nexus/artifacts/tests/core
+# Host test binaries and objects live in the selected target's
+# artifacts/tests root (via scripts/env.sh/KERN_NEXUS_TESTS).
+# Override OUT for a different disk.
+KERN_NEXUS_TMP ?= /tmp/kern-nexus
+KERN_NEXUS_DEPS ?= $(KERN_NEXUS_TMP)/artifacts/deps
+KERN_NEXUS_TESTS ?= $(KERN_NEXUS_TMP)/artifacts/tests
+OUT ?= $(KERN_NEXUS_TESTS)/core
 # Host mbedTLS install (outer scripts/build-mbedtls-host.sh).
-MBEDTLS_HOST_ROOT ?= /tmp/kern-nexus/artifacts/deps/mbedtls-host
+MBEDTLS_HOST_ROOT ?= $(KERN_NEXUS_DEPS)/mbedtls-host
 $(shell mkdir -p $(OUT))
 # WALLY_ABI_NO_ELEMENTS changes libwally's struct layouts, so libwally and
 # every test must agree on it, as on the device.

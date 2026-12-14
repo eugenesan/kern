@@ -105,13 +105,13 @@ just sim-qr path/to/qr.png
 ./simulator/build/kern_simulator --qr-dir path/to/qr-images/
 
 # Run with custom data directory
-./simulator/build/kern_simulator --data-dir /tmp/kern-sim-data
+./simulator/build/kern_simulator --data-dir "${KERN_NEXUS_TESTS:-/tmp/kern-nexus/artifacts/tests}/simulator-data"
 
 # Run with custom resolution
 ./simulator/build/kern_simulator --width 480 --height 480
 
 # Combine options
-./simulator/build/kern_simulator --qr-image path/to/qr.png --data-dir /tmp/kern-sim-data
+./simulator/build/kern_simulator --qr-image path/to/qr.png --data-dir "${KERN_NEXUS_TESTS:-/tmp/kern-nexus/artifacts/tests}/simulator-data"
 ```
 
 ## Data Directory Layout
