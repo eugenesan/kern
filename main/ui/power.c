@@ -13,6 +13,11 @@
 #include <stdio.h>
 #include <string.h>
 
+static void power_lock_cb(void *user_data) {
+  (void)user_data;
+  session_lock_now();
+}
+
 /* Power-off confirmation with a light device fingerprint.
  *
  * Tapping Yes powers off immediately -- emergency shutdown is never
@@ -216,8 +221,8 @@ void ui_power_off_show_confirm(void *user_data) {
             "down.";
   /* Reuse the standard confirm dialog; the message label is updated
    * in place once the light fingerprint lands. */
-  dialog_show_confirm_ex(msg, power_confirmed_cb, NULL, DIALOG_STYLE_OVERLAY,
-                         &s_msg_label);
+  dialog_show_confirm_ex3(msg, power_confirmed_cb, power_lock_cb, "Lock", NULL,
+                          DIALOG_STYLE_OVERLAY, &s_msg_label);
   ESP_LOGI("POWER", "power dialog up label=%p hook=%p", (void *)s_msg_label,
            (void *)device_verify_light_fingerprint);
   if (device_verify_light_fingerprint &&

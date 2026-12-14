@@ -13,6 +13,7 @@
 #include "../../ui/theme_widgets.h"
 #include "../../utils/secure_mem.h"
 #include "../../utils/session_cleanup.h"
+#include "../login/about.h"
 #include "pin_internal.h"
 
 #include <bsp/pmic.h>
@@ -98,6 +99,14 @@ static void power_btn_cb(lv_event_t *e) {
   ui_power_off_show_confirm(NULL);
 }
 
+static void pin_about_return_cb(void) { about_page_destroy(); }
+
+static void pin_about_cb(lv_event_t *e) {
+  (void)e;
+  about_page_create(lv_screen_active(), pin_about_return_cb);
+  about_page_show();
+}
+
 // Top-left corner: back button whenever a cancel path exists (setup, change,
 // PIN verification from settings). On the boot unlock there is nowhere to go
 // back to, so boards that can power off in software get a power-off button
@@ -108,13 +117,20 @@ void pin_create_back_or_power_button(void) {
     ui_create_back_button(pin_ctx.page_screen, back_btn_cb);
   else if (bsp_pmic_can_power_off())
     ui_create_power_button(pin_ctx.page_screen, power_btn_cb);
+
+  /* Pre-PIN access to About (and thus Analyze Device for the trusted
+   * pre-PIN fingerprint comparison): the login menu itself is only
+   * reachable after unlock when a PIN is configured. */
+  if (pin_ctx.current_mode == PIN_PAGE_UNLOCK)
+    ui_create_info_button(pin_ctx.page_screen, pin_about_cb);
 }
 
 // Steps of the PIN-construction wizard (choose, confirm, split). Verifying
-// the current PIN (change mode) and showing anti-phishing words (deferred
-// eFuse epilogue) are uncounted bookends: PIN_STATE_SETUP_SHOW_WORDS only runs
-// when eFuse provisioning is accepted and succeeds, so it isn't a guaranteed
-// step. PIN_STATE_SETUP_EFUSE and PIN_STATE_SETUP_NVS_ENC are dialog overlays,
+// the current PIN (change mode) and showing anti-phishing words are
+// uncounted bookends: on ESP, SHOW_WORDS only runs when eFuse provisioning
+// is accepted and succeeds; off ESP the eFuse/NVS dialogs are skipped
+// (silent key provisioning -- see pin_setup.c).
+// PIN_STATE_SETUP_EFUSE and PIN_STATE_SETUP_NVS_ENC are dialog overlays,
 // not screens. Adding a setup screen means adding an enum member here and
 // re-pointing SETUP_STEP_COUNT at the new last step.
 enum {

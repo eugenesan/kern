@@ -43,6 +43,12 @@ void pin_handle_setup_confirm_submit(const char *text, size_t len) {
   pin_ctx.split_pos = pin_ctx.setup_pin_len / 2;
   if (pin_ctx.split_pos < 1)
     pin_ctx.split_pos = 1;
+  /* The split picker stays on all platforms: the anti-phishing
+   * HMAC key is emulated off-ESP (file-backed, see efuse_hmac_sim.c),
+   * so the mid-entry words work here too.  What off-ESP skips is
+   * only the eFuse-burn dialog (split_confirm_cb) and the NVS
+   * consent gate (proceed_to_save) -- burn/irreversibility warnings
+   * would be fiction on this platform. */
   pin_transition_to(PIN_STATE_SETUP_SPLIT);
 }
 
@@ -77,6 +83,12 @@ static void setup_aborted_dismissed_cb(void) {
 // off KEY4 presence, not PIN presence.
 static void proceed_to_save(void) {
   pin_dismiss_processing();
+#ifndef ESP_PLATFORM
+  /* No enrolled NVS encryption on this platform (see the confirm
+   * handler): save directly instead of the consent gate. */
+  pin_show_processing(deferred_pin_save);
+  return;
+#endif
   if (nvs_secure_is_encrypted()) {
     pin_show_processing(deferred_pin_save);
     return;
@@ -163,6 +175,16 @@ static void split_right_cb(lv_event_t *e) {
 
 static void split_confirm_cb(lv_event_t *e) {
   (void)e;
+#ifndef ESP_PLATFORM
+  /* Silent best-effort provisioning (file-backed HMAC key; see the
+   * confirm handler), then straight to recording the words.  If
+   * this fails, key generation falls back to first use during
+   * words computation. */
+  esp_err_t efuse_err = pin_efuse_provision();
+  (void)efuse_err;
+  pin_transition_to(PIN_STATE_SETUP_SHOW_WORDS);
+  return;
+#endif
   pin_efuse_status_t status = pin_efuse_check();
   if (status == PIN_EFUSE_NOT_PROVISIONED)
     pin_transition_to(PIN_STATE_SETUP_EFUSE);

@@ -51,7 +51,14 @@ static void unlock_finished(void) {
 // ---------------------------------------------------------------------------
 
 static bool migration_pending(void) {
+#ifdef ESP_PLATFORM
   return pin_is_configured() && !nvs_secure_is_encrypted();
+#else
+  /* No enrolled NVS encryption on this platform: a PIN stored
+   * without it is the normal state, not a migration candidate
+   * (this prompt would otherwise fire on every unlock). */
+  return false;
+#endif
 }
 
 // Declining the migration is meant to leave the device with no PIN. If the

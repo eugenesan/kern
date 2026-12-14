@@ -12,6 +12,7 @@ typedef struct {
     dialog_confirm_callback_t confirm;
     dialog_simple_callback_t error;
   } callback;
+  dialog_callback_t third_callback;
 } dialog_context_t;
 
 static void dialog_deleted_cb(lv_event_t *e) {
@@ -51,6 +52,15 @@ static void confirm_finish(lv_event_t *e, bool confirmed) {
 
 static void confirm_yes_cb(lv_event_t *e) { confirm_finish(e, true); }
 static void confirm_no_cb(lv_event_t *e) { confirm_finish(e, false); }
+
+static void confirm_third_cb(lv_event_t *e) {
+  dialog_context_t *ctx = lv_event_get_user_data(e);
+  dialog_callback_t callback = ctx->third_callback;
+  void *user_data = ctx->user_data;
+  lv_obj_delete(ctx->root);
+  if (callback)
+    callback(user_data);
+}
 
 static void error_timer_cb(lv_timer_t *timer) {
   dialog_context_t *ctx = lv_timer_get_user_data(timer);
@@ -107,6 +117,7 @@ static lv_obj_t *make_message_label(lv_obj_t *parent, const char *text,
   lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_font(label, theme_font_medium(), 0);
+  lv_label_set_recolor(label, true);
   return label;
 }
 
@@ -251,10 +262,10 @@ void dialog_show_error_timeout(const char *message,
 }
 
 static void add_confirm_button(lv_obj_t *dialog, const char *text,
-                               lv_align_t align, lv_color_t color,
-                               lv_event_cb_t cb, void *ctx) {
+                               int32_t width_pct, lv_align_t align,
+                               lv_color_t color, lv_event_cb_t cb, void *ctx) {
   lv_obj_t *btn = theme_create_button(dialog, text, true);
-  lv_obj_set_size(btn, LV_PCT(40), theme_button_height());
+  lv_obj_set_size(btn, LV_PCT(width_pct), theme_button_height());
   lv_obj_align(btn, align, 0, 0);
   lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, ctx);
 
@@ -266,7 +277,9 @@ static void add_confirm_button(lv_obj_t *dialog, const char *text,
 static void show_confirm_internal(const char *message,
                                   dialog_confirm_callback_t callback,
                                   void *user_data, dialog_style_t style,
-                                  bool danger, lv_obj_t **label_out) {
+                                  bool danger, const char *third_text,
+                                  dialog_callback_t third_callback,
+                                  lv_obj_t **label_out) {
   if (label_out)
     *label_out = NULL;
   if (!message)
@@ -280,6 +293,7 @@ static void show_confirm_internal(const char *message,
     return;
   }
   ctx->callback.confirm = callback;
+  ctx->third_callback = third_callback;
   ctx->user_data = user_data;
 
   if (danger && style == DIALOG_STYLE_OVERLAY)
@@ -303,12 +317,23 @@ static void show_confirm_internal(const char *message,
   if (label_out)
     *label_out = msg_label;
 
-  add_confirm_button(dialog, "No", LV_ALIGN_BOTTOM_LEFT,
-                     danger ? encourage_color() : discourage_color(),
-                     confirm_no_cb, ctx);
-  add_confirm_button(dialog, "Yes", LV_ALIGN_BOTTOM_RIGHT,
-                     danger ? discourage_color() : encourage_color(),
-                     confirm_yes_cb, ctx);
+  if (third_text) {
+    add_confirm_button(dialog, third_text, 28, LV_ALIGN_BOTTOM_LEFT,
+                       primary_color(), confirm_third_cb, ctx);
+    add_confirm_button(dialog, "No", 28, LV_ALIGN_BOTTOM_MID,
+                       danger ? encourage_color() : discourage_color(),
+                       confirm_no_cb, ctx);
+    add_confirm_button(dialog, "Yes", 28, LV_ALIGN_BOTTOM_RIGHT,
+                       danger ? discourage_color() : encourage_color(),
+                       confirm_yes_cb, ctx);
+  } else {
+    add_confirm_button(dialog, "No", 40, LV_ALIGN_BOTTOM_LEFT,
+                       danger ? encourage_color() : discourage_color(),
+                       confirm_no_cb, ctx);
+    add_confirm_button(dialog, "Yes", 40, LV_ALIGN_BOTTOM_RIGHT,
+                       danger ? discourage_color() : encourage_color(),
+                       confirm_yes_cb, ctx);
+  }
 
   dialog_fit_overlay(dialog, style, message,
                      msg_y + theme_button_height() + theme_button_spacing());
@@ -317,19 +342,34 @@ static void show_confirm_internal(const char *message,
 void dialog_show_confirm(const char *message,
                          dialog_confirm_callback_t callback, void *user_data,
                          dialog_style_t style) {
-  show_confirm_internal(message, callback, user_data, style, false, NULL);
+  show_confirm_internal(message, callback, user_data, style, false, NULL, NULL,
+                        NULL);
 }
 
 void dialog_show_confirm_ex(const char *message,
                             dialog_confirm_callback_t callback, void *user_data,
                             dialog_style_t style, lv_obj_t **label_out) {
-  show_confirm_internal(message, callback, user_data, style, false, label_out);
+  show_confirm_internal(message, callback, user_data, style, false, NULL, NULL,
+                        label_out);
+}
+
+/* Three-button variant: an extra left button (e.g. "Lock" on the
+ * power-off dialog) beside No/Yes.  Its callback is a simple
+ * dialog_callback_t invoked after the dialog is dismissed. */
+void dialog_show_confirm_ex3(const char *message,
+                             dialog_confirm_callback_t callback,
+                             dialog_callback_t third_callback,
+                             const char *third_text, void *user_data,
+                             dialog_style_t style, lv_obj_t **label_out) {
+  show_confirm_internal(message, callback, user_data, style, false, third_text,
+                        third_callback, label_out);
 }
 
 void dialog_show_danger_confirm(const char *message,
                                 dialog_confirm_callback_t callback,
                                 void *user_data, dialog_style_t style) {
-  show_confirm_internal(message, callback, user_data, style, true, NULL);
+  show_confirm_internal(message, callback, user_data, style, true, NULL, NULL,
+                        NULL);
 }
 
 lv_obj_t *dialog_show_progress(const char *title, const char *message,

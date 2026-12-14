@@ -46,6 +46,15 @@ void dialog_show_confirm_ex(const char *message,
                             dialog_confirm_callback_t callback, void *user_data,
                             dialog_style_t style, lv_obj_t **label_out);
 
+/* Three-button variant of dialog_show_confirm_ex: an extra left
+ * button carrying third_text (e.g. "Lock" beside No/Yes on the
+ * power-off dialog).  third_callback runs after dismissal. */
+void dialog_show_confirm_ex3(const char *message,
+                             dialog_confirm_callback_t callback,
+                             dialog_callback_t third_callback,
+                             const char *third_text, void *user_data,
+                             dialog_style_t style, lv_obj_t **label_out);
+
 void dialog_show_danger_confirm(const char *message,
                                 dialog_confirm_callback_t callback,
                                 void *user_data, dialog_style_t style);
