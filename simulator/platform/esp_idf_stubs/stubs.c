@@ -10,8 +10,10 @@
 #include "esp_app_desc.h"
 #include "esp_mac.h"
 #include "sim_flash.h"
+#include "sim_nvs.h"
 #include "driver/ppa.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +22,14 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef KERN_BARE_INIT
+#include <fcntl.h>
+#include <linux/fb.h>
+#include <linux/reboot.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#endif
 
 const char *esp_err_to_name(esp_err_t code) {
     switch (code) {
@@ -41,40 +51,66 @@ const char *esp_err_to_name(esp_err_t code) {
     }
 }
 
-/* --- esp_random ---
+/* --- esp_random / entropy ---
  *
  * The simulator MUST never fall back to libc rand() — that would silently
  * produce predictable bytes for mnemonic generation, nonces, and entropy.
- * /dev/urandom is opened once at first use; any failure (or short read) is
- * a hard abort.
+ * Source order: hardware RNG (/dev/hw_random, else /dev/hwrng under
+ * devtmpfs) — on hammerhead the MSM hwrng registers from boot and also
+ * seeds the kernel CRNG, so it is sufficient from the start (audit
+ * decision: no seed-file carry-over, no urandom pool mixing) — then
+ * /dev/urandom where no hardware RNG exists (host simulator).  The
+ * chosen source is opened once at first use; any failure (or short
+ * read) is a hard abort.
  */
 
-#include <fcntl.h>
+static int s_entropy_fd = -1;
 
-static int s_urandom_fd = -1;
+/* (No pool seeding / seed file: the hardware RNG is sufficient
+ * from boot — see the entropy block above.  The old design mixed
+ * hw_random into /dev/urandom and carried a seed file across
+ * boots; both are gone.) */
 
-static void urandom_init_or_die(void) {
-    if (s_urandom_fd >= 0) return;
-    s_urandom_fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (s_urandom_fd < 0) {
+static void entropy_init_or_die(void) {
+    char path[512];
+    if (s_entropy_fd >= 0) return;
+    /* Drop the legacy per-boot seed file (pre-hw_random design);
+     * stale files from older builds must not linger in /data/kern/nvs. */
+    snprintf(path, sizeof(path), "%s/urandom.seed",
+             sim_nvs_get_data_dir());
+    unlink(path);
+    s_entropy_fd = open("/dev/hw_random", O_RDONLY | O_CLOEXEC);
+    if (s_entropy_fd < 0)
+        s_entropy_fd = open("/dev/hwrng", O_RDONLY | O_CLOEXEC);
+    if (s_entropy_fd < 0)
+        s_entropy_fd = open("/dev/urandom", O_RDWR | O_CLOEXEC);
+    if (s_entropy_fd < 0)
+        s_entropy_fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (s_entropy_fd < 0) {
         fprintf(stderr,
-            "[SIM] FATAL: cannot open /dev/urandom (%s). Refusing to use a "
-            "weaker entropy source.\n", strerror(errno));
+            "[SIM] FATAL: cannot open an entropy source "
+            "(/dev/hw_random, /dev/hwrng, /dev/urandom): %s. "
+            "Refusing to use a weaker entropy source.\n", strerror(errno));
         abort();
     }
 }
 
-static void urandom_read_or_die(void *buf, size_t len) {
-    urandom_init_or_die();
+static void entropy_read_or_die(void *buf, size_t len) {
+    entropy_init_or_die();
     uint8_t *p = (uint8_t *)buf;
     while (len > 0) {
-        ssize_t n = read(s_urandom_fd, p, len);
-        if (n <= 0) {
-            if (n < 0 && errno == EINTR) continue;
+        ssize_t n = read(s_entropy_fd, p, len);
+        if (n < 0) {
+            if (errno == EINTR) continue;
             fprintf(stderr,
-                "[SIM] FATAL: short read from /dev/urandom (%zd): %s\n",
+                "[SIM] FATAL: short read from entropy source (%zd): %s\n",
                 n, strerror(errno));
             abort();
+        }
+        if (n == 0) {
+            /* hw_random momentarily empty: retry rather than spin. */
+            usleep(1000);
+            continue;
         }
         p   += (size_t)n;
         len -= (size_t)n;
@@ -83,21 +119,79 @@ static void urandom_read_or_die(void *buf, size_t len) {
 
 uint32_t esp_random(void) {
     uint32_t val;
-    urandom_read_or_die(&val, sizeof(val));
+    entropy_read_or_die(&val, sizeof(val));
     return val;
 }
 
 esp_reset_reason_t esp_reset_reason(void) { return ESP_RST_POWERON; }
 
 void esp_fill_random(void *buf, size_t len) {
-    urandom_read_or_die(buf, len);
+    /* Prefer the hardware RNG: on the Nexus 5 bare kernel the CRNG
+     * behind /dev/urandom is not reliably seeded (known hammerhead
+     * issue), while msm_rng registers from boot (CONFIG_HW_RANDOM_MSM=y;
+     * devtmpfs exposes it as /dev/hwrng, other kernels as
+     * /dev/hw_random).  Fall back to /dev/urandom where no hardware
+     * RNG exists (host simulator). */
+    static const char *const hw_paths[] = {"/dev/hw_random", "/dev/hwrng"};
+
+    for (size_t i = 0; i < sizeof(hw_paths) / sizeof(hw_paths[0]); i++) {
+        int fd = open(hw_paths[i], O_RDONLY);
+        uint8_t *p = (uint8_t *)buf;
+        size_t left = len;
+        int ok = fd >= 0;
+
+        while (ok && left > 0) {
+            ssize_t n = read(fd, p, left);
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                ok = 0;
+            } else if (n == 0) {
+                ok = 0;
+            } else {
+                p += (size_t)n;
+                left -= (size_t)n;
+            }
+        }
+        if (fd >= 0)
+            close(fd);
+        if (ok)
+            return;
+    }
+    entropy_read_or_die(buf, len);
 }
 
 /* --- esp_system --- */
 
 void esp_restart(void) {
+#ifdef KERN_BARE_INIT
+    /* Bare boot (kern as PID 1): exit() would panic the kernel
+     * ("Attempted to kill init").  Clear the framebuffer so the last
+     * frame does not survive into the next boot's splash, then reboot
+     * for real.  Never returns. */
+    int fd = open("/dev/fb0", O_RDWR);
+    if (fd >= 0) {
+        struct fb_fix_screeninfo fix;
+        if (ioctl(fd, FBIOGET_FSCREENINFO, &fix) == 0 && fix.smem_len > 0) {
+            void *p = mmap(NULL, fix.smem_len, PROT_READ | PROT_WRITE,
+                           MAP_SHARED, fd, 0);
+            if (p != MAP_FAILED) {
+                memset(p, 0, fix.smem_len);
+                msync(p, fix.smem_len, MS_SYNC);
+                munmap(p, fix.smem_len);
+            }
+        }
+        close(fd);
+    }
+    sync();
+    syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+            LINUX_REBOOT_CMD_RESTART, NULL);
+    for (;;)
+        pause();
+#else
     fprintf(stderr, "[SIM] esp_restart() called — exiting\n");
     exit(0);
+#endif
 }
 
 void esp_chip_info(esp_chip_info_t *out_info) {

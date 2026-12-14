@@ -5,6 +5,7 @@
 
 #include "sd_card.h"
 #include "esp_log.h"
+#include "sim_flash.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -56,6 +57,14 @@ static const char *rewrite_path(const char *path, char *buf, size_t bufsz) {
         ESP_LOGE(TAG, "rejected unsafe path: %s", path ? path : "(null)");
         return NULL;
     }
+    /* Flash paths (/spiffs/...): the Load page and the PSBT export reach
+     * flash files through the sd_card_* API, so resolve them via the
+     * flash simulator instead of rejecting them as outside the SD root. */
+    if (strncmp(path, "/spiffs", 7) == 0 &&
+        (path[7] == '\0' || path[7] == '/')) {
+        return sim_flash_resolve_path(path, buf, bufsz);
+    }
+
     size_t mlen = strlen(SD_CARD_MOUNT_POINT);
     if (strncmp(path, SD_CARD_MOUNT_POINT, mlen) == 0 &&
         (path[mlen] == '\0' || path[mlen] == '/')) {
