@@ -106,7 +106,10 @@ static void inline_delete_refresh_cb(void *user_data) {
   int raw_count = 0;
   esp_err_t ret = cfg.list_files(cfg.location, &raw_filenames, &raw_count);
 
-  if (ret != ESP_OK || raw_count == 0) {
+  /* An empty flash listing still builds the menu: Wipe Flash is
+   * the only entry then, and Load-from-Flash would otherwise be a
+   * dead end that just bounces back with "no mnemonics". */
+  if (ret != ESP_OK || (raw_count == 0 && cfg.location != STORAGE_FLASH)) {
     storage_free_file_list(raw_filenames, raw_count);
     show_nothing_listed(ret);
     return;
@@ -208,7 +211,10 @@ static void deferred_list_cb(lv_timer_t *timer) {
 
   ui_delete_obj(&loading_label);
 
-  if (ret != ESP_OK || raw_count == 0) {
+  /* An empty flash listing still builds the menu: Wipe Flash is
+   * the only entry then, and Load-from-Flash would otherwise be a
+   * dead end that just bounces back with "no mnemonics". */
+  if (ret != ESP_OK || (raw_count == 0 && cfg.location != STORAGE_FLASH)) {
     storage_free_file_list(raw_filenames, raw_count);
     show_nothing_listed(ret);
     return;

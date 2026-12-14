@@ -1,6 +1,7 @@
 // Security Settings Page - PIN management, session timeout and secure boot
 
 #include "security_settings.h"
+#include "../../core/key.h"
 #include "../../core/pin.h"
 #include "../../core/settings.h"
 #include "../../ui/dropdown_page.h"
@@ -10,6 +11,8 @@
 #include "../../utils/session_cleanup.h"
 #include "../pin/pin_page.h"
 #include "../pin/pin_settings.h"
+#include "../session_lock.h"
+#include "../shared/wipe_flash_dialog.h"
 #include "device_verify_page.h"
 #include "secure_boot_page.h"
 #include <lvgl.h>
@@ -114,6 +117,21 @@ static void secure_boot_cb(void) {
 
 // ── Verify device state ──
 
+// ── Wipe flash ──
+
+static void wipe_flash_done(void) {
+  /* Reached post-load via wallet settings -> device settings ->
+   * security: the loaded key would otherwise survive the wipe in
+   * RAM, so locking the session makes the erase effective
+   * immediately.  Pre-login there is no session to lock; just
+   * return to this menu. */
+  if (key_is_loaded())
+    session_lock_now();
+  else
+    ui_menu_show(security_menu);
+}
+
+static void wipe_flash_cb(void) { wipe_flash_dialog_start(wipe_flash_done); }
 
 // ── Menu ──
 
@@ -134,6 +152,10 @@ static void rebuild_menu(void) {
     ui_menu_add_entry(security_menu, "Set Up PIN", setup_pin_cb);
   }
   ui_menu_add_entry(security_menu, "Session Timeout", show_timeout_page);
+
+  ui_menu_add_entry(security_menu, "Wipe Flash", wipe_flash_cb);
+  ui_menu_set_entry_text_color(
+      security_menu, ui_menu_get_entry_count(security_menu) - 1, error_color());
 }
 
 // ── Public lifecycle ──

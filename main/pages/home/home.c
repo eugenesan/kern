@@ -47,7 +47,6 @@ static void menu_load_cb(void) { ui_nav_push(&load_ops, NULL); }
 static void menu_advanced_tools_cb(void) {
   ui_nav_push(&advanced_tools_ops, NULL);
 }
-
 static void settings_button_cb(lv_event_t *e) {
   (void)e;
   ui_nav_push(&wallet_settings_page_ops, NULL);
@@ -111,6 +110,9 @@ static void home_build_widgets(lv_obj_t *parent) {
                               menu_backup_cb);
   ui_menu_add_entry_with_icon(s.main_menu, ICON_TOOLBOX, "Advanced Tools",
                               menu_advanced_tools_cb);
+  /* No SeedKeeper entry here: the hub is reachable post-load via
+   * the gear button (Device Settings -> SeedKeeper), keeping the
+   * home menu free of a second settings entry point. */
 
   // Power button at top-left (power-off on PMIC boards, unload+reboot
   // otherwise)

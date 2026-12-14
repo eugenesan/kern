@@ -166,8 +166,19 @@ esp_err_t sim_flash_spiffs_register(const esp_vfs_spiffs_conf_t *conf) {
     return ESP_ERR_NOT_SUPPORTED;
 
   esp_err_t ret = mkdir_p(flash_root());
-  if (ret == ESP_OK)
+  if (ret == ESP_OK) {
     s_flash_mounted = true;
+    /* storage.c also reaches flash files via POSIX paths under the
+     * mount point (opendir/fopen("/spiffs/...")), which nothing
+     * translates -- bridge it with a symlink when the flash root is
+     * an absolute target path.  Best-effort: the host simulator
+     * cannot create /spiffs and simply ignores the failure. */
+    if (flash_root()[0] == '/' &&
+        access(SIM_FLASH_MOUNT_POINT, F_OK) != 0 &&
+        symlink(flash_root(), SIM_FLASH_MOUNT_POINT) != 0) {
+      /* best-effort bridge (host simulator cannot create it) */
+    }
+  }
   return ret;
 }
 
@@ -201,12 +212,53 @@ const esp_partition_t *sim_flash_partition_find_first(
   return &s_flash_partition;
 }
 
+#ifdef KERN_BARE_INIT
+/* True when /data is the bare persist partition (mmcblk0p27/p28)
+ * right now.  Process-independent (the dev shell child is not
+ * PID 1 either, but shares the mount namespace and must be able
+ * to trigger the same wipe for testing). */
+static bool bare_persist_mounted(void) {
+  FILE *f = fopen("/proc/mounts", "r");
+  char line[512];
+  bool found = false;
+
+  if (!f)
+    return false;
+  while (fgets(line, sizeof(line), f)) {
+    if (strstr(line, " /data ") &&
+        (strstr(line, "mmcblk0p27") || strstr(line, "mmcblk0p28"))) {
+      found = true;
+      break;
+    }
+  }
+  fclose(f);
+  return found;
+}
+#endif
+
 esp_err_t sim_flash_partition_erase_range(const esp_partition_t *partition,
                                           size_t offset, size_t size) {
   if (partition != &s_flash_partition || offset != 0 ||
       size > s_flash_partition.size) {
     return ESP_ERR_INVALID_ARG;
   }
+
+#ifdef KERN_BARE_INIT
+  /* Bare builds (kern is PID 1, /data is a real persist partition):
+   * a full-range flash erase is a secure wipe of that partition,
+   * not a directory clean.  storage_wipe_flash() is the only caller
+   * that erases the full range.  Return 1 from the wipe helper means
+   * ramfs persist -- fall through to the file-level erase.  Host
+   * simulator and TWRP-context builds never take this branch. */
+  if (size == s_flash_partition.size && bare_persist_mounted()) {
+    extern int bare_wipe_persist_partition(void);
+    int wrc = bare_wipe_persist_partition();
+    if (wrc == 0)
+      return ESP_OK;
+    if (wrc < 0)
+      return ESP_ERR_INVALID_STATE;
+  }
+#endif
 
   esp_err_t ret = mkdir_p(flash_root());
   if (ret != ESP_OK)
