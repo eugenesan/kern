@@ -192,7 +192,6 @@ void login_settings_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   ui_menu_add_entry(settings_menu, "Security", security_cb);
   ui_menu_add_entry(settings_menu, "Screen Brightness", brightness_cb);
   ui_menu_add_entry(settings_menu, "Screensaver", screensaver_cb);
-  ui_menu_add_entry(settings_menu, "Firmware Update", firmware_update_cb);
   ui_menu_add_entry(settings_menu, "Self Test", self_test_cb);
   ui_menu_add_entry(settings_menu, "SeedKeeper", seedkeeper_cb);
 }

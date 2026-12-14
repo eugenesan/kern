@@ -134,7 +134,6 @@ static void rebuild_menu(void) {
     ui_menu_add_entry(security_menu, "Set Up PIN", setup_pin_cb);
   }
   ui_menu_add_entry(security_menu, "Session Timeout", show_timeout_page);
-  ui_menu_add_entry(security_menu, "Secure Boot", secure_boot_cb);
 }
 
 // ── Public lifecycle ──

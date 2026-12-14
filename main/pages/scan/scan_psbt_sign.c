@@ -5,6 +5,7 @@
 #include "../../core/psbt.h"
 #include "../../core/secp_hardening.h"
 #include "../../core/settings.h"
+#include "../../core/storage.h"
 #include "../../qr/parser.h"
 #include "../../ui/dialog.h"
 #include "../../ui/menu.h"
@@ -203,12 +204,16 @@ static void deferred_export_save_cb(lv_timer_t *timer) {
     return;
   }
 
-  // The card may have been swapped (no card-detect line) — remount fresh.
-  esp_err_t mret = sd_card_remount();
-  scan_dismiss_progress();
-  if (mret != ESP_OK) {
-    dialog_show_error_timeout("No SD card", show_export_choice, 0);
-    return;
+  if (strcmp(scan_ctx.export_dir, STORAGE_FLASH_BASE_PATH) != 0) {
+    // The card may have been swapped (no card-detect line) — remount fresh.
+    esp_err_t mret = sd_card_remount();
+    scan_dismiss_progress();
+    if (mret != ESP_OK) {
+      dialog_show_error_timeout("No SD card", show_export_choice, 0);
+      return;
+    }
+  } else {
+    scan_dismiss_progress();
   }
 
   // Derive a stem from the original file name (extension stripped); when there
@@ -317,7 +322,6 @@ static void show_export_choice(void) {
     return;
   }
   ui_menu_add_entry(scan_ctx.export_menu, "Show QR code", export_show_qr_cb);
-  ui_menu_add_entry(scan_ctx.export_menu, "Save to SD card", export_save_sd_cb);
   ui_menu_show(scan_ctx.export_menu);
 }
 
