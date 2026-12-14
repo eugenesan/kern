@@ -78,6 +78,12 @@ void qr_scanner_engine_set_settings_active(bool active);
 const uint8_t *qr_scanner_engine_claim_preview(void);
 
 /**
+ * @brief Whether claimed preview frames are native sensor-orientation
+ *        squares (no UI transform applied yet; the display rotates once).
+ */
+bool qr_scanner_engine_preview_is_native(void);
+
+/**
  * @brief Pop the latest multi-part progress snapshot if one is pending.
  */
 bool qr_scanner_engine_poll_progress(qr_progress_update_t *out);

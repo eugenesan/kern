@@ -5,6 +5,7 @@
 #include "../core/storage.h"
 #include "../qr/seedqr.h"
 #include "../ui/dialog.h"
+#include "../ui/input_helpers.h"
 #include "../ui/oneshot.h"
 #include "../ui/theme_widgets.h"
 #include "../utils/secure_mem.h"
@@ -31,6 +32,15 @@ static size_t compact_seedqr_len = 0;
 static const uint8_t *pending_envelope = NULL;
 static size_t pending_envelope_len = 0;
 static const char *pending_id = NULL;
+
+/* Label step (mirrors the SeedKeeper backup flow): the user may
+ * type a file label, or leave it empty to use the seed fingerprint
+ * (8 hex chars) as the backup ID. */
+static ui_text_input_t label_input = {0};
+static lv_obj_t *label_hint = NULL;
+static lv_obj_t *s_parent = NULL;
+static char fingerprint_label[9] = "";
+static char chosen_label[64] = "";
 
 /* ---------- Navigation ---------- */
 
@@ -123,6 +133,27 @@ static void encrypt_success_cb(const char *id, const uint8_t *envelope,
   ui_oneshot_start(&save_timer, deferred_save_cb, 50);
 }
 
+/* ---------- Label step ---------- */
+
+static void label_ready_cb(lv_event_t *e) {
+  const char *text = lv_textarea_get_text(label_input.textarea);
+  snprintf(chosen_label, sizeof(chosen_label), "%s", text ? text : "");
+  if (!chosen_label[0])
+    snprintf(chosen_label, sizeof(chosen_label), "%s", fingerprint_label);
+  ui_secure_clear_textarea(label_input.textarea);
+  ui_text_input_hide(&label_input);
+  if (label_hint)
+    lv_obj_add_flag(label_hint, LV_OBJ_FLAG_HIDDEN);
+  kef_encrypt_page_create(s_parent, encrypt_return_cb, encrypt_success_cb,
+                          compact_seedqr_data, compact_seedqr_len, chosen_label,
+                          true);
+}
+
+static void label_back_cb(lv_event_t *e) {
+  (void)e;
+  go_back();
+}
+
 /* ---------- Page lifecycle ---------- */
 
 void store_mnemonic_page_create(lv_obj_t *parent, void (*return_cb)(void),
@@ -132,6 +163,7 @@ void store_mnemonic_page_create(lv_obj_t *parent, void (*return_cb)(void),
     return;
 
   return_callback = return_cb;
+  s_parent = parent;
   target_location = location;
 
   /* Get mnemonic and convert to compact SeedQR (binary entropy) */
@@ -162,8 +194,36 @@ void store_mnemonic_page_create(lv_obj_t *parent, void (*return_cb)(void),
   lv_obj_set_style_text_color(title_label, primary_color(), 0);
   lv_obj_align(title_label, LV_ALIGN_CENTER, 0, 0);
 
-  kef_encrypt_page_create(parent, encrypt_return_cb, encrypt_success_cb,
-                          compact_seedqr_data, compact_seedqr_len, NULL, true);
+  /* Label step first (SeedKeeper-backup pattern): free-text label,
+   * empty falls back to the seed fingerprint as the backup ID. */
+  {
+    uint8_t fp[4];
+    if (key_get_fingerprint(fp)) {
+      static const char hexd[] = "0123456789abcdef";
+      for (size_t i = 0; i < sizeof(fp); i++) {
+        fingerprint_label[2 * i] = hexd[fp[i] >> 4];
+        fingerprint_label[2 * i + 1] = hexd[fp[i] & 0xF];
+      }
+      fingerprint_label[2 * sizeof(fp)] = '\0';
+    }
+  }
+  ui_create_back_button(main_screen, label_back_cb);
+  ui_text_input_create(&label_input, main_screen, "Label", false,
+                       label_ready_cb);
+  ui_text_input_show(&label_input);
+  if (!label_hint && label_input.textarea) {
+    char hint[64];
+    label_hint = lv_label_create(main_screen);
+    lv_label_set_long_mode(label_hint, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(label_hint, LV_PCT(85));
+    lv_obj_align_to(label_hint, label_input.textarea, LV_ALIGN_OUT_BOTTOM_MID,
+                    0, 10);
+    theme_apply_label(label_hint, false);
+    lv_obj_set_style_text_font(label_hint, theme_font_medium(), 0);
+    snprintf(hint, sizeof(hint), "Leave empty to use the seed fingerprint %s.",
+             fingerprint_label);
+    lv_label_set_text(label_hint, hint);
+  }
 }
 
 void store_mnemonic_page_show(void) { ui_show(main_screen); }
@@ -172,6 +232,9 @@ void store_mnemonic_page_hide(void) { ui_hide(main_screen); }
 
 void store_mnemonic_page_destroy(void) {
   session_cleanup_unregister(store_mnemonic_page_destroy);
+  if (label_input.textarea)
+    ui_text_input_destroy(&label_input);
+  label_hint = NULL; /* child of main_screen, deleted with it */
   ui_oneshot_cancel(&save_timer);
   ui_delete_obj(&progress_dialog);
 

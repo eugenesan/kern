@@ -1,8 +1,10 @@
 #include "advanced_tools.h"
+#include "../../ui/dialog.h"
 #include "../../ui/menu.h"
 #include "../../ui/nav.h"
 #include "../../ui/theme_widgets.h"
 #include "../../utils/session_cleanup.h"
+#include "../session_lock.h"
 #include "bip85.h"
 #include "mnemonic_xor.h"
 #include <lvgl.h>

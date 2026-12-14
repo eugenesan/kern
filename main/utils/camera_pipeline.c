@@ -7,6 +7,9 @@
 #include <esp_log.h>
 #include <freertos/task.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdarg.h>
 
 static const char *TAG = "CAMERA_PIPELINE";
 
@@ -65,6 +68,8 @@ bool camera_pipeline_is_idle(const camera_pipeline_t *pipeline) {
   return true;
 }
 
+
+
 static void pipeline_frame_trampoline(uint8_t *camera_buf,
                                       uint8_t camera_buf_index,
                                       uint32_t camera_buf_hes,
@@ -72,6 +77,7 @@ static void pipeline_frame_trampoline(uint8_t *camera_buf,
                                       size_t camera_buf_len) {
   (void)camera_buf_index;
   camera_pipeline_t *p = __atomic_load_n(&s_active_pipeline, __ATOMIC_SEQ_CST);
+  
   if (!p)
     return;
 
@@ -105,8 +111,10 @@ bool camera_pipeline_start(camera_pipeline_t *pipeline,
   if (!pipeline || !cfg || !cfg->on_frame)
     return false;
 
-  if (app_video_is_streaming())
+  if (app_video_is_streaming()) {
+    ;
     return true;
+  }
 
   if (!app_video_is_ready()) {
     ESP_LOGE(TAG, "Video pipeline is not ready");

@@ -310,6 +310,13 @@ static void export_save_sd_cb(void) {
   scan_defer_with_progress("Save", "Saving...", deferred_export_save_cb);
 }
 
+static void export_save_flash_cb(void) {
+  scan_export_destroy_menu();
+  snprintf(scan_ctx.export_dir, sizeof(scan_ctx.export_dir), "%s",
+           STORAGE_FLASH_BASE_PATH);
+  scan_defer_with_progress("Save", "Saving...", deferred_export_save_cb);
+}
+
 // Offers the signed PSBT as a QR code or an SD-card file. Shown over the
 // (hidden) review screen so a back-out can still return cleanly.
 static void show_export_choice(void) {
@@ -322,6 +329,8 @@ static void show_export_choice(void) {
     return;
   }
   ui_menu_add_entry(scan_ctx.export_menu, "Show QR code", export_show_qr_cb);
+  ui_menu_add_entry(scan_ctx.export_menu, "Save to Flash",
+                    export_save_flash_cb);
   ui_menu_show(scan_ctx.export_menu);
 }
 
