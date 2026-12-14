@@ -3,6 +3,7 @@
 #ifndef SESSION_H
 #define SESSION_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef void (*session_expired_cb_t)(void);
@@ -17,5 +18,10 @@ void session_set_screensaver_timeout(uint16_t sec);
 
 /* Inactivity before the session expires (device locks). 0 = off. */
 void session_set_timeout(uint16_t sec);
+
+/* True while the screensaver overlay is up (inactivity past the
+ * screensaver timeout, cleared on activity).  Lets the port's main
+ * loop drop to its dark-screen polling tier. */
+bool session_screensaver_active(void);
 
 #endif // SESSION_H

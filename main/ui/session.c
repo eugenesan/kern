@@ -10,6 +10,8 @@ static uint32_t session_ms = 0;
 static bool expired_fired = false;
 static bool screensaver_fired = false;
 
+bool session_screensaver_active(void) { return screensaver_fired; }
+
 static void session_timer_cb(lv_timer_t *timer) {
   (void)timer;
   uint32_t inactive = lv_display_get_inactive_time(NULL);

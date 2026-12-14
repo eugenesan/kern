@@ -14,6 +14,7 @@
 #include "login/login.h"
 #include "pin/pin_page.h"
 #include "screensaver.h"
+#include <bsp/display.h>
 #include <bsp/pmic.h>
 #include <esp_log.h>
 #ifdef ESP_PLATFORM
@@ -24,6 +25,12 @@
 static const char *TAG = "SESSION_LOCK";
 
 static bool device_locked = false;
+
+/* Dev-expiry blanking only: session_lock_now()'s internal teardown
+ * uses the quiet screensaver destroy (no brightness restore) so the
+ * panel stays dark through lock-face creation instead of flashing
+ * the underlying page lit for a frame. */
+static bool lock_keep_blank = false;
 
 static void login_now(void) { login_page_create(lv_screen_active()); }
 
@@ -133,7 +140,10 @@ void session_lock_now(void) {
   // Tear down a plain screensaver before cleaning the screen, otherwise its
   // statics would dangle and the lock-face create below would touch freed
   // objects.
-  screensaver_destroy();
+  if (lock_keep_blank)
+    screensaver_destroy_quiet();
+  else
+    screensaver_destroy();
   // Workers never call LVGL. Join them before deleting poll timers or buffers.
   worker_task_wait();
   session_cleanup_run();
@@ -154,14 +164,29 @@ void session_lock_dismiss(void) {
 }
 
 static void session_expired_handler(void) {
-  session_lock_now();
 #if !defined(KERN_DEV_FILES)
-  /* Dev builds never power off on session expiry: the operator
-   * drives the device over serial/USB, and a timed power-off
-   * mid-session wedges the test loop (device simply vanishes).
-   * Locking still happens; powering off stays manual. */
+  session_lock_now();
+  /* Release builds power off at expiry (USB can keep us on; the
+   * lock face is already rendered). */
   if (bsp_pmic_can_power_off())
     bsp_pmic_power_off();
+#else
+  /* Dev builds stay locked but dark (full panel blank) instead of
+   * powering off mid-test-loop (a timed power-off would wedge the
+   * test loop: the device simply vanishes).  Blank FIRST and keep
+   * the panel dark through session_lock_now: its internal teardown
+   * normally restores brightness and repaints the underlying page,
+   * flashing the lit main frame before the blank lands
+   * (lock_keep_blank = quiet teardown, no restore writes, so the
+   * backlight driver's internal level stays 0 for the led-first
+   * wake).  Stop the new lock-face animation last so no further
+   * commits land; tap/power wakes via the normal dismiss path,
+   * with the frozen lock frame still underneath. */
+  bsp_display_backlight_off();
+  lock_keep_blank = true;
+  session_lock_now();
+  lock_keep_blank = false;
+  screensaver_stop_animation();
 #endif
 }
 
@@ -169,6 +194,15 @@ static void screensaver_trigger_handler(void) {
   if (screensaver_is_active())
     return;
   screensaver_create(lv_screen_active(), NULL, NULL);
+}
+
+void session_screensaver_toggle(void) {
+  if (screensaver_is_active())
+    /* Go through dismiss (not bare destroy) so the lock face's
+     * callback recreates the PIN/login gate underneath. */
+    screensaver_dismiss();
+  else
+    screensaver_trigger_handler();
 }
 
 void session_lock_reload_settings(void) {

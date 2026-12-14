@@ -18,6 +18,11 @@ void session_lock_now(void);
  * (PIN unlock or login), as a tap on the lock face would. */
 void session_lock_dismiss(void);
 
+/* Toggle the plain screensaver (blank/unblank): destroys it if it is
+ * up (revealing the lock face or previous page underneath), otherwise
+ * engages it.  For the port's physical power button.  LVGL thread. */
+void session_screensaver_toggle(void);
+
 /* Show the boot gate on `screen`: PIN unlock page if a PIN is configured,
  * otherwise the login page. */
 void session_lock_boot_gate(lv_obj_t *screen);
