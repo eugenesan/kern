@@ -24,7 +24,7 @@ static struct {
   ui_menu_t *menu;
   lv_obj_t *screen;
   lv_obj_t *power_button;
-  lv_obj_t *about_button;
+  lv_obj_t *device_settings_button;
 } s;
 
 /* --- Child page adapters --- */
@@ -55,11 +55,11 @@ static void power_button_cb(lv_event_t *e) {
 static void load_mnemonic_cb(void) { ui_nav_push(&load_menu_ops, NULL); }
 static void scan_cb(void) { ui_nav_push(&login_scan_ops, NULL); }
 static void new_mnemonic_cb(void) { ui_nav_push(&new_mnemonic_menu_ops, NULL); }
-static void settings_cb(void) { ui_nav_push(&login_settings_ops, NULL); }
+static void about_menu_cb(void) { ui_nav_push(&about_ops, NULL); }
 
-static void about_cb(lv_event_t *e) {
+static void device_settings_button_cb(lv_event_t *e) {
   (void)e;
-  ui_nav_push(&about_ops, NULL);
+  ui_nav_push(&login_settings_ops, NULL);
 }
 
 /* --- Login UI lifecycle --- */
@@ -84,8 +84,7 @@ static void login_nav_create(lv_obj_t *parent, void (*return_cb)(void),
                               load_mnemonic_cb);
   ui_menu_add_entry_with_icon(s.menu, ICON_DICE, "New Mnemonic",
                               new_mnemonic_cb);
-  ui_menu_add_entry_with_icon(s.menu, LV_SYMBOL_SETTINGS, "Settings",
-                              settings_cb);
+  ui_menu_add_entry_with_icon(s.menu, ICON_INFO, "About", about_menu_cb);
 
   // Visual hierarchy: Load / New Mnemonic are the primary actions (orange
   // outline); everything below is utility, rendered with the secondary style so
@@ -100,9 +99,11 @@ static void login_nav_create(lv_obj_t *parent, void (*return_cb)(void),
     s.power_button = ui_create_power_button(s.screen, power_button_cb);
   }
 
-  // About moved out of the menu into a top-right info button (rarely used, so
-  // it doesn't deserve a full-width tile).
-  s.about_button = ui_create_info_button(s.screen, about_cb);
+  // Device Settings gear at top-right — same corner and semantics as
+  // on Home (device-scoped settings: PIN, security, display).  About
+  // is a regular menu entry now.
+  s.device_settings_button =
+      ui_create_settings_button(s.screen, device_settings_button_cb);
 
   // Static Kern logo to the left of the title, sized to the title cap height.
   if (title) {
@@ -113,19 +114,19 @@ static void login_nav_create(lv_obj_t *parent, void (*return_cb)(void),
                     0);
   }
 
-  // Battery indicator just left of the info button, vertically centered on the
-  // title row.
+  // Battery indicator just left of the settings button, vertically centered
+  // on the title row.
   lv_obj_t *bat = ui_battery_create(s.screen);
   if (bat) {
     lv_obj_update_layout(s.screen);
-    lv_obj_align_to(bat, s.about_button, LV_ALIGN_OUT_LEFT_MID,
+    lv_obj_align_to(bat, s.device_settings_button, LV_ALIGN_OUT_LEFT_MID,
                     -theme_small_padding(), 0);
   }
 }
 
 static void login_nav_destroy(void) {
   ui_delete_obj(&s.power_button);
-  ui_delete_obj(&s.about_button);
+  ui_delete_obj(&s.device_settings_button);
   if (s.menu)
     ui_menu_destroy(s.menu);
   ui_delete_obj(&s.screen);

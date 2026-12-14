@@ -377,9 +377,16 @@ esp_err_t esp_efuse_mac_get_default(uint8_t *mac) {
 
 /* --- App description --- */
 
+/* Builds may define KERN_APP_VERSION (the Nexus 5 port passes the
+ * kern submodule's git describe string); the simulator keeps the
+ * plain "sim-dev" default. */
+#ifndef KERN_APP_VERSION
+#define KERN_APP_VERSION "sim-dev"
+#endif
+
 const esp_app_desc_t *esp_app_get_description(void) {
     static const esp_app_desc_t s_desc = {
-        .version      = "sim-dev",
+        .version      = KERN_APP_VERSION,
         .project_name = "kern_simulator",
         .idf_ver      = "v5.4-sim",
         .app_elf_sha256 = {0},

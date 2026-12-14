@@ -11,6 +11,7 @@
 #include "../../ui/power.h"
 #include "../../ui/theme_widgets.h"
 #include "../load/load.h"
+#include "../login/login_settings.h"
 #include "../scan/scan.h"
 #include "../session_lock.h"
 #include "../settings/wallet_settings.h"
@@ -25,7 +26,7 @@ static struct {
   lv_obj_t *parent;
   lv_obj_t *screen;
   lv_obj_t *power_button;
-  lv_obj_t *settings_button;
+  lv_obj_t *device_settings_button;
   ui_menu_t *main_menu;
   char saved_fingerprint[9];
 } s;
@@ -36,6 +37,7 @@ UI_NAV_SIMPLE_OPS(backup_menu_ops, backup_menu_page);
 UI_NAV_SIMPLE_OPS(scan_ops, scan_page);
 UI_NAV_SIMPLE_OPS(load_ops, load_page);
 UI_NAV_SIMPLE_OPS(advanced_tools_ops, advanced_tools_page);
+UI_NAV_SIMPLE_OPS(device_settings_ops, login_settings_page);
 
 /* --- Menu actions --- */
 
@@ -47,9 +49,12 @@ static void menu_load_cb(void) { ui_nav_push(&load_ops, NULL); }
 static void menu_advanced_tools_cb(void) {
   ui_nav_push(&advanced_tools_ops, NULL);
 }
-static void settings_button_cb(lv_event_t *e) {
-  (void)e;
+static void menu_wallet_settings_cb(void) {
   ui_nav_push(&wallet_settings_page_ops, NULL);
+}
+static void device_settings_button_cb(lv_event_t *e) {
+  (void)e;
+  ui_nav_push(&device_settings_ops, NULL);
 }
 
 static void power_button_cb(lv_event_t *e) {
@@ -75,7 +80,7 @@ static bool key_snapshot_changed(void) {
 
 static void home_destroy_widgets(void) {
   ui_delete_obj(&s.power_button);
-  ui_delete_obj(&s.settings_button);
+  ui_delete_obj(&s.device_settings_button);
   if (s.main_menu) {
     ui_menu_destroy(s.main_menu);
     s.main_menu = NULL;
@@ -110,6 +115,8 @@ static void home_build_widgets(lv_obj_t *parent) {
                               menu_backup_cb);
   ui_menu_add_entry_with_icon(s.main_menu, ICON_TOOLBOX, "Advanced Tools",
                               menu_advanced_tools_cb);
+  ui_menu_add_entry_with_icon(s.main_menu, LV_SYMBOL_SETTINGS,
+                              "Wallet Settings", menu_wallet_settings_cb);
   /* No SeedKeeper entry here: the hub is reachable post-load via
    * the gear button (Device Settings -> SeedKeeper), keeping the
    * home menu free of a second settings entry point. */
@@ -118,8 +125,10 @@ static void home_build_widgets(lv_obj_t *parent) {
   // otherwise)
   s.power_button = ui_create_power_button(s.screen, power_button_cb);
 
-  // Settings button at top-right
-  s.settings_button = ui_create_settings_button(s.screen, settings_button_cb);
+  // Device Settings button at top-right (same corner/semantics as
+  // login); Wallet Settings is a regular menu entry above.
+  s.device_settings_button =
+      ui_create_settings_button(s.screen, device_settings_button_cb);
 }
 
 static void home_nav_create(lv_obj_t *parent, void (*return_cb)(void),

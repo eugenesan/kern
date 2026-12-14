@@ -246,7 +246,8 @@ void login_settings_page_create(lv_obj_t *parent, void (*return_cb)(void)) {
   screensaver_screen = NULL;
   return_callback = return_cb;
   settings_screen = theme_create_page_container(parent);
-  settings_menu = ui_menu_create(settings_screen, "Settings", settings_back_cb);
+  settings_menu =
+      ui_menu_create(settings_screen, "Device Settings", settings_back_cb);
   ui_menu_add_entry(settings_menu, "Security", security_cb);
   ui_menu_add_entry(settings_menu, "Screen Brightness", brightness_cb);
   ui_menu_add_entry(settings_menu, "Screensaver", screensaver_cb);

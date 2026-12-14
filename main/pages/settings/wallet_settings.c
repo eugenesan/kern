@@ -194,6 +194,8 @@ static const ui_page_ops_t passphrase_ops = {
 
 UI_NAV_SIMPLE_OPS(descriptor_manager_ops, descriptor_manager_page);
 
+
+
 static void refresh_wallet_attributes(void) {
   s.selected_network = wallet_get_network();
 
