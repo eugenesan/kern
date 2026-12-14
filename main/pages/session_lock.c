@@ -17,6 +17,7 @@
 #include <bsp/display.h>
 #include <bsp/pmic.h>
 #include <esp_log.h>
+#include <sys/stat.h>
 #ifdef ESP_PLATFORM
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -233,6 +234,28 @@ void session_lock_reload_settings(void) {
 void session_lock_init(void) {
   session_init(screensaver_trigger_handler, session_expired_handler);
   session_lock_reload_settings();
+}
+
+bool session_data_is_volatile(void) {
+  struct stat st;
+  return stat("/data/.kern-volatile", &st) == 0;
+}
+
+static bool volatile_warned = false;
+
+void session_warn_data_volatile_once(void) {
+  if (volatile_warned || !session_data_is_volatile())
+    return;
+  volatile_warned = true;
+  dialog_show_info(
+      "Storage warning",
+      "The data partition could not be mounted. This session is "
+      "running on volatile RAM storage: your PIN and settings will "
+      "not be saved and will be lost on reboot.\n\n"
+      "To restore persistent storage, try Check Flash in Device "
+      "Settings > Security; if that fails, use Wipe Flash there or "
+      "repair/reformat cache partition via android recovery.",
+      NULL, NULL, DIALOG_STYLE_OVERLAY);
 }
 
 void session_lock_boot_gate(lv_obj_t *screen) {

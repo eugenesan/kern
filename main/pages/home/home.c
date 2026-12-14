@@ -129,6 +129,10 @@ static void home_build_widgets(lv_obj_t *parent) {
   // login); Wallet Settings is a regular menu entry above.
   s.device_settings_button =
       ui_create_settings_button(s.screen, device_settings_button_cb);
+
+  /* Volatile /data (persist mount failed): warn once on the first
+   * main screen of the boot. */
+  session_warn_data_volatile_once();
 }
 
 static void home_nav_create(lv_obj_t *parent, void (*return_cb)(void),

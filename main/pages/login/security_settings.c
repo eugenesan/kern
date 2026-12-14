@@ -4,6 +4,7 @@
 #include "../../core/key.h"
 #include "../../core/pin.h"
 #include "../../core/settings.h"
+#include "../../ui/dialog.h"
 #include "../../ui/dropdown_page.h"
 #include "../../ui/menu.h"
 #include "../../ui/session.h"
@@ -15,6 +16,9 @@
 #include "../shared/wipe_flash_dialog.h"
 #include "device_verify_page.h"
 #include "secure_boot_page.h"
+#ifdef KERN_BARE_INIT
+#include "bare_init.h"
+#endif
 #include <lvgl.h>
 #include <stdio.h>
 
@@ -190,6 +194,60 @@ static void wipe_flash_done(void) {
     ui_menu_show(security_menu);
 }
 
+// ── Check flash ──
+
+static void check_flash_result(bool confirmed, void *user_data) {
+  (void)user_data;
+  if (!confirmed)
+    return;
+  lv_obj_t *progress = dialog_show_progress(
+      "Check Flash", "Running filesystem check...", DIALOG_STYLE_OVERLAY);
+#ifdef KERN_BARE_INIT
+  int rc = bare_check_persist_fsck();
+#else
+  int rc = -1;
+#endif
+  if (progress)
+    lv_obj_delete(progress);
+  /* Manual-dismiss info dialogs for all outcomes: timed errors
+   * vanished before the user could read them. */
+  if (rc == 0 || rc == 1 || rc == 2) {
+    dialog_show_info("Check Flash",
+                     "Filesystem check completed successfully.\n\n"
+                     "Power the device off and on again to mount persistent "
+                     "storage. If the storage warning returns, use Wipe Flash.",
+                     NULL, NULL, DIALOG_STYLE_OVERLAY);
+  } else if (rc < 0) {
+    dialog_show_info(
+        "Check Flash",
+        "Filesystem check unavailable in this build. Use Wipe Flash "
+        "or repair/reformat cache partition via android recovery.",
+        NULL, NULL, DIALOG_STYLE_OVERLAY);
+  } else {
+    dialog_show_info(
+        "Check Flash",
+        "Filesystem check failed. Use Wipe Flash or repair/reformat "
+        "cache partition via android recovery.",
+        NULL, NULL, DIALOG_STYLE_OVERLAY);
+  }
+}
+
+static void check_flash_cb(void) {
+  if (!session_data_is_volatile()) {
+    dialog_show_info("Check Flash",
+                     "Persistent storage is mounted. Filesystem check is only "
+                     "needed after a storage mount failure.",
+                     NULL, NULL, DIALOG_STYLE_OVERLAY);
+    return;
+  }
+  dialog_show_confirm(
+      "Run filesystem check?\n\n"
+      "This checks the cache partition for errors and repairs them "
+      "if possible. Your PIN and settings may be recovered. If the "
+      "check fails, Wipe Flash (reformat) remains as fallback.",
+      check_flash_result, NULL, DIALOG_STYLE_OVERLAY);
+}
+
 static void wipe_flash_cb(void) { wipe_flash_dialog_start(wipe_flash_done); }
 
 // ── Menu ──
@@ -211,7 +269,7 @@ static void rebuild_menu(void) {
     ui_menu_add_entry(security_menu, "Set Up PIN", setup_pin_cb);
   }
   ui_menu_add_entry(security_menu, "Session Timeout", show_timeout_page);
-
+  ui_menu_add_entry(security_menu, "Check Flash", check_flash_cb);
   ui_menu_add_entry(security_menu, "Wipe Flash", wipe_flash_cb);
   ui_menu_set_entry_text_color(
       security_menu, ui_menu_get_entry_count(security_menu) - 1, error_color());

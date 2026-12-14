@@ -27,6 +27,16 @@ void session_screensaver_toggle(void);
  * otherwise the login page. */
 void session_lock_boot_gate(lv_obj_t *screen);
 
+/* True when /data is volatile ramfs (bare persist mount failed, or
+ * persist=ramfs was requested): PIN/settings will not survive a
+ * reboot.  Detected via the marker bare_init leaves on the ramfs. */
+bool session_data_is_volatile(void);
+
+/* Show the volatile-storage warning dialog once per boot (no-op when
+ * storage is persistent or the warning was already shown).  Call
+ * from the login/home main-screen creators.  LVGL thread. */
+void session_warn_data_volatile_once(void);
+
 /* Re-sync session/screensaver timeouts from settings. Call after NVS content
  * is replaced wholesale (encryption provisioning wipes settings). */
 void session_lock_reload_settings(void);

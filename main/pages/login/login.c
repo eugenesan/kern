@@ -15,6 +15,7 @@
 #include "../../ui/theme_widgets.h"
 #include "../load_mnemonic/load_menu.h"
 #include "../new_mnemonic/new_mnemonic_menu.h"
+#include "../session_lock.h"
 #include "about.h"
 #include "login_scan.h"
 #include "login_settings.h"
@@ -122,6 +123,10 @@ static void login_nav_create(lv_obj_t *parent, void (*return_cb)(void),
     lv_obj_align_to(bat, s.device_settings_button, LV_ALIGN_OUT_LEFT_MID,
                     -theme_small_padding(), 0);
   }
+
+  /* Volatile /data (persist mount failed): warn once on the first
+   * main screen of the boot. */
+  session_warn_data_volatile_once();
 }
 
 static void login_nav_destroy(void) {
