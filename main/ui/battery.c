@@ -3,7 +3,11 @@
 #include <bsp/pmic.h>
 #include <stdio.h>
 
-#define BATTERY_REFRESH_MS 30000
+/* Refresh often enough that plugging/unplugging the charger shows
+ * in the icon within a couple of seconds (the power-off dialog
+ * reads VBUS synchronously and is instant by comparison).  Each
+ * update is a handful of sysfs/I2C reads. */
+#define BATTERY_REFRESH_MS 2000
 #define BATTERY_LOW_MV 3500
 #define BATTERY_LOW_CLEAR_MV 3600
 
@@ -46,8 +50,16 @@ static void battery_update(lv_obj_t *label) {
     color = error_color();
   }
 
+  /* Charge bolt whenever external power is attached and the gauge
+   * is not reporting "absent": a full battery on a charger reports
+   * FULL (and some mainline fuel gauges report garbage/Discharging
+   * while plugged in), which previously hid the bolt even with the
+   * cable connected.  On platforms without VBUS detection
+   * (simulator) this falls back to the charge status alone. */
+  bool plugged = bsp_pmic_is_vbus_present();
   char buf[16];
-  if (chg == BSP_PMIC_CHG_CHARGING) {
+  if (chg == BSP_PMIC_CHG_CHARGING ||
+      (plugged && chg != BSP_PMIC_CHG_ABSENT)) {
     snprintf(buf, sizeof(buf), "%s %s", battery_icon, LV_SYMBOL_CHARGE);
     color = good_color();
     lv_label_set_text(label, buf);
