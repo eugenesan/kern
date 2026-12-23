@@ -41,4 +41,13 @@ void session_warn_data_volatile_once(void);
  * is replaced wholesale (encryption provisioning wipes settings). */
 void session_lock_reload_settings(void);
 
+/* Power-dialog session guard: while the power-off confirmation is up,
+ * arm the session timeout to the screensaver timeout (when the
+ * screensaver is enabled) so an abandoned dialog locks/powers off
+ * promptly instead of leaving the wallet unlocked behind it.
+ * session_power_dialog_end() restores the previous timeout; it is
+ * also called from session_lock_now() so every exit path restores. */
+void session_power_dialog_begin(void);
+void session_power_dialog_end(void);
+
 #endif // SESSION_LOCK_H

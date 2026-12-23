@@ -142,7 +142,29 @@ static void __attribute__((noinline)) scrub_unused_stack(void) {
 static void scrub_unused_stack(void) {}
 #endif
 
+static bool power_dialog_armed = false;
+static uint16_t power_dialog_saved_session_sec = 0;
+
+void session_power_dialog_begin(void) {
+  if (power_dialog_armed)
+    return;
+  uint16_t saver = session_get_screensaver_timeout();
+  if (!saver)
+    return; /* screensaver off: leave the session timeout unchanged */
+  power_dialog_saved_session_sec = session_get_timeout();
+  power_dialog_armed = true;
+  session_set_timeout(saver);
+}
+
+void session_power_dialog_end(void) {
+  if (!power_dialog_armed)
+    return;
+  power_dialog_armed = false;
+  session_set_timeout(power_dialog_saved_session_sec);
+}
+
 void session_lock_now(void) {
+  session_power_dialog_end();
   // A locked device may still have a partially entered PIN to discard.
   device_locked = true;
   // Tear down a plain screensaver before cleaning the screen, otherwise its

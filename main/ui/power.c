@@ -43,6 +43,10 @@ static lv_timer_t *s_poll = NULL;
 static volatile bool s_done = false;
 static bool s_running = false;
 
+/* USB/charger state sampled when the dialog opens: consistent for
+ * the placeholder and the final text so the box height never jumps. */
+static bool s_vbus_present = false;
+
 static uint8_t s_global_sha[32];
 static uint8_t s_recovery_sha[32];
 static uint8_t s_kern_files_sha[32];
@@ -69,18 +73,34 @@ static void measure_work(void) {
   ESP_LOGI("POWER", "light fingerprint rc=%d", s_measure_rc);
 }
 
+/* Warning block shown when USB/charger power is attached: the
+ * power-off wipe path reboots warm into recovery, and with a cable
+ * attached the bootloader can instead take the charger-boot path
+ * (Android charge daemon, RAM preserved across the warm reset), so
+ * the wipe may not run as expected.  The placeholder in
+ * ui_power_off_show_confirm() reserves the same lines. */
+static const char *vbus_warning(void) {
+  return s_vbus_present
+             ? "#FF0000 WARNING:#\n"
+               "USB power detected. Disconnect it to prevent\n"
+               "warm boot memory leakage.\n\n"
+             : "";
+}
+
 static void format_fingerprint(void) {
-  char text[384];
+  char text[512];
   char g1[32] = "", g2[32] = "", g3[32] = "", g4[32] = "";
 
   if (s_measure_rc != 0 || !device_verify_words4) {
-    snprintf(
-        text, sizeof(text),
-        "Power off?\n\n"
-        "Device Fingerprint:\n"
-        "unavailable\n\n"
-        "#808080 Details: About > Analyze Device#\n"
-        "Note: This device will reboot to wipe memory before powering down.");
+    snprintf(text, sizeof(text),
+             "Power off?\n\n"
+             "%s"
+             "Device Fingerprint:\n"
+             "unavailable\n"
+             "#808080 Details: About > Analyze Device#\n\n"
+             "Note: This device will reboot to wipe memory before "
+             "powering down.",
+             vbus_warning());
     if (s_msg_label)
       lv_label_set_text(s_msg_label, text);
     return;
@@ -94,16 +114,19 @@ static void format_fingerprint(void) {
    * RAM-booted Analyze run (design §11). */
   snprintf(text, sizeof(text),
            "Power off?\n\n"
+           "%s"
            "Device Fingerprint:\n"
-           "#00FF00 %s %s %s %s#\n\n"
-           "#808080 Details: About > Analyze Device#\n"
-           "Note: This device will reboot to wipe memory before powering down.",
-           g1, g2, g3, g4);
+           "#00FF00 %s %s %s %s#\n"
+           "#808080 Details: About > Analyze Device#\n\n"
+           "Note: This device will reboot to wipe memory before "
+           "powering down.",
+           vbus_warning(), g1, g2, g3, g4);
   if (s_msg_label)
     lv_label_set_text(s_msg_label, text);
 }
 
 static void fingerprint_stop(void) {
+  session_power_dialog_end();
   if (s_poll) {
     lv_timer_del(s_poll);
     s_poll = NULL;
@@ -193,9 +216,11 @@ void ui_power_off_confirmed_cb(bool confirmed, void *user_data) {
 }
 
 void ui_power_off_show_confirm(void *user_data) {
+  static char msg_buf[512];
   const char *msg;
 
   s_unload_key = (user_data != NULL);
+  s_vbus_present = bsp_pmic_is_vbus_present();
   s_measure_rc = -1;
   s_done = false;
   s_running = false;
@@ -206,25 +231,32 @@ void ui_power_off_show_confirm(void *user_data) {
    * text lands.  The placeholder uses worst-case word lengths
    * (8 chars each, the BIP39 maximum) so the fitted height covers
    * every word combination, wrapped or not. */
-  msg =
-      bsp_pmic_can_power_off()
-          ? "Power off?\n\n"
-            "Device Fingerprint:\n"
-            "aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n\n"
-            "#808080 Details: About > Analyze Device#\n"
-            "Note: This device will reboot to wipe memory before powering down."
-          : "Unload key and reboot?\n\n"
-            "Device Fingerprint:\n"
-            "aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n\n"
-            "#808080 Details: About > Analyze Device#\n"
-            "Note: This device will reboot to wipe memory before powering "
-            "down.";
+  /* Same line shape as format_fingerprint(), including the USB
+   * warning block when sampled present, so the fitted box height
+   * matches the final text. */
+  snprintf(msg_buf, sizeof(msg_buf),
+           "%s\n\n"
+           "%s"
+           "Device Fingerprint:\n"
+           "aaaaaaaa aaaaaaaa aaaaaaaa aaaaaaaa\n"
+           "#808080 Details: About > Analyze Device#\n\n"
+           "Note: This device will reboot to wipe memory before "
+           "powering down.",
+           bsp_pmic_can_power_off() ? "Power off?" : "Unload key and reboot?",
+           vbus_warning());
+  msg = msg_buf;
+  /* While the dialog is up, the session timer runs at the
+   * screensaver timeout (see session_power_dialog_begin); cancel,
+   * Lock and confirm all restore it via fingerprint_stop() /
+   * session_lock_now(). */
+  session_power_dialog_begin();
   /* Reuse the standard confirm dialog; the message label is updated
    * in place once the light fingerprint lands. */
   dialog_show_confirm_ex3(msg, power_confirmed_cb, power_lock_cb, "Lock", NULL,
                           DIALOG_STYLE_OVERLAY, &s_msg_label);
-  ESP_LOGI("POWER", "power dialog up label=%p hook=%p", (void *)s_msg_label,
-           (void *)device_verify_light_fingerprint);
+  ESP_LOGI("POWER", "power dialog up label=%p hook=%p vbus=%d",
+           (void *)s_msg_label, (void *)device_verify_light_fingerprint,
+           s_vbus_present ? 1 : 0);
   if (device_verify_light_fingerprint &&
       worker_task_start_io("power_verify", TASK_STACK_SIZE, measure_work,
                            &s_done)) {

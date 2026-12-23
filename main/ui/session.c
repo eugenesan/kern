@@ -70,3 +70,9 @@ void session_set_timeout(uint16_t sec) {
   session_ms = (uint32_t)sec * 1000;
   lv_display_trigger_activity(NULL);
 }
+
+uint16_t session_get_screensaver_timeout(void) {
+  return (uint16_t)(screensaver_ms / 1000);
+}
+
+uint16_t session_get_timeout(void) { return (uint16_t)(session_ms / 1000); }

@@ -19,6 +19,11 @@ void session_set_screensaver_timeout(uint16_t sec);
 /* Inactivity before the session expires (device locks). 0 = off. */
 void session_set_timeout(uint16_t sec);
 
+/* Effective timeouts in seconds (0 = off), for save/restore around
+ * dialogs that temporarily re-arm the session timer. */
+uint16_t session_get_screensaver_timeout(void);
+uint16_t session_get_timeout(void);
+
 /* True while the screensaver overlay is up (inactivity past the
  * screensaver timeout, cleared on activity).  Lets the port's main
  * loop drop to its dark-screen polling tier. */
